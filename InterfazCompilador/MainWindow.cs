@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
 using Microsoft.Win32;
+using System.Diagnostics;
 
 namespace InterfazCompilador
 {
@@ -91,27 +92,100 @@ namespace InterfazCompilador
         }
 
         private void BtnCompilar_Click(object sender, RoutedEventArgs e)
+{
+    if (!consolaExpandida) 
+    {
+        BtnToggleConsola_Click(null, null);
+    }
+
+    txtConsola.Text = "Enviando código al motor de C++...\n";
+    string codigoEditor = txtCodigoEditor.Text;
+
+    if (string.IsNullOrWhiteSpace(codigoEditor))
+    {
+        txtConsola.Text += "\nEl editor está vacío. Escriba código Java.";
+        return;
+    }
+
+    string tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "temp_java_code.txt");
+    File.WriteAllText(tempFile, codigoEditor);
+
+    try
+    {
+        ProcessStartInfo startInfo = new ProcessStartInfo();
+
+        startInfo.FileName = "AnalizadorCPP.exe"; 
+        startInfo.Arguments = $"\"{tempFile}\"";
+        
+        startInfo.UseShellExecute = false; 
+        startInfo.RedirectStandardOutput = true; 
+        startInfo.CreateNoWindow = true; 
+
+        using (Process process = Process.Start(startInfo))
         {
-            if (!consolaExpandida) 
+            using (StreamReader reader = process.StandardOutput)
             {
-                BtnToggleConsola_Click(null, null);
+                string resultadoCPP = reader.ReadToEnd();
+                txtConsola.Text += "\n" + resultadoCPP;
             }
-
-            txtConsola.Text = "Iniciando compilación...\n";
-            txtConsola.Text += $"Analizando sintaxis...\n";
-            txtConsola.Text += "Generando código de 3 direcciones...\n";
-            txtConsola.Text += "\n¡ÉXITO! Código compilado correctamente (0 errores).";
-        }
-
-        private void BtnEjecutar_Click(object sender, RoutedEventArgs e)
-        {
-            if (!consolaExpandida) 
-            {
-                BtnToggleConsola_Click(null, null);
-            }
-
-            txtConsola.Text += "\n\nEjecutando programa...\n";
-            txtConsola.Text += "El resultado es: (simulación)\n>_ ";
+            process.WaitForExit();
         }
     }
+    catch (Exception ex)
+    {
+        txtConsola.Text += $"\n[Error de Comunicación]: No se pudo encontrar o ejecutar el motor C++.\nDetalle: {ex.Message}";
+        txtConsola.Text += "\n\nAsegúrate de compilar el C++ y poner 'AnalizadorCPP.exe' en la misma ruta que la interfaz WPF.";
+    }
+
+    txtConsola.Text += "\n>_ ";
+}
+
+private void BtnEjecutar_Click(object sender, RoutedEventArgs e)
+{
+    if (!consolaExpandida) 
+    {
+        BtnToggleConsola_Click(null, null);
+    }
+
+    txtConsola.Text = "Corriendo programa Java...\n";
+    string codigoEditor = txtCodigoEditor.Text;
+
+    if (string.IsNullOrWhiteSpace(codigoEditor))
+    {
+        txtConsola.Text += "\nNo hay código para ejecutar.";
+        return;
+    }
+
+    string tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "temp_java_code.txt");
+    System.IO.File.WriteAllText(tempFile, codigoEditor);
+
+    try
+    {
+        ProcessStartInfo startInfo = new ProcessStartInfo();
+        startInfo.FileName = "AnalizadorCPP.exe"; 
+        
+        startInfo.Arguments = $"\"{tempFile}\" --ejecutar"; 
+        
+        startInfo.UseShellExecute = false;
+        startInfo.RedirectStandardOutput = true;
+        startInfo.CreateNoWindow = true;
+
+        using (Process process = Process.Start(startInfo))
+        {
+            using (System.IO.StreamReader reader = process.StandardOutput)
+            {
+                string resultadoEjecucion = reader.ReadToEnd();
+                txtConsola.Text += "\n[Salida del Programa]:\n" + resultadoEjecucion;
+            }
+            process.WaitForExit();
+        }
+    }
+    catch (Exception ex)
+    {
+        txtConsola.Text += $"\n[Error]: Asegúrate de que 'AnalizadorCPP.exe' esté compilado.\nDetalle: {ex.Message}";
+    }
+
+    txtConsola.Text += "\n>_ ";
+}
+}
 }
