@@ -8,7 +8,6 @@
 
 using namespace std;
 
-// --- DEFINICION DE TOKENS ---
 enum TipoToken {
     T_RESERVADA, T_TIPO_DATO, T_ID, T_ASSIGN, T_NUM, T_CADENA, T_OP, T_OP_RELACIONAL, T_PUNTO_COMA,
     T_LLAVE_ABRE, T_LLAVE_CIERRA, T_PAREN_ABRE, T_PAREN_CIERRA, T_CORCHETE_ABRE, T_CORCHETE_CIERRA, T_PUNTO,
@@ -22,20 +21,14 @@ struct Token {
     Token(TipoToken t, string l, int lin) : tipo(t), lexema(l), linea(lin) {}
 };
 
-// --- MOTOR DEL COMPILADOR ---
 class CompilerCore {
 public:
     vector<Token> tokens;
     string log;
     bool hayErroresSintacticos = false;
     bool hayErroresSemanticos = false;
-
-    // Tabla de símbolos para el Análisis Semántico (Nombre Variable -> Tipo)
     map<string, string> tablaSimbolos;
 
-    // ==========================================
-    // FASE 1: ANALISIS LEXICO
-    // ==========================================
     void LexicalAnalysis(const string& input) {
         log += "--- FASE 1: ANALISIS LEXICO ---\n";
         int i = 0;
@@ -47,20 +40,15 @@ public:
             if (c == '\n') { lineaActual++; i++; continue; }
             if (isspace(c) || c == '\r') { i++; continue; }
 
-            // [NUEVO REPARO]: Ignorar comentarios de una linea (//)
             if (c == '/' && i + 1 < input.length() && input[i+1] == '/') {
-                while (i < input.length() && input[i] != '\n') {
-                    i++;
-                }
-                continue; // Al encontrar el salto de línea, vuelve a evaluar el ciclo
+                while (i < input.length() && input[i] != '\n') i++;
+                continue;
             }
 
-            // Identificadores y Palabras Reservadas
             if (isalpha(c)) {
                 string id = "";
-                while (i < input.length() && (isalnum(input[i]) || input[i] == '_')) {
-                    id += input[i++];
-                }
+                while (i < input.length() && (isalnum(input[i]) || input[i] == '_')) id += input[i++];
+                
                 if (id == "int" || id == "String" || id == "double" || id == "boolean") {
                     tokens.push_back(Token(T_TIPO_DATO, id, lineaActual));
                     log += "[Lexico] Tipo de dato: " + id + "\n";
@@ -75,40 +63,33 @@ public:
                 continue;
             }
 
-            // Numeros
             if (isdigit(c)) {
                 string num = "";
-                while (i < input.length() && (isdigit(input[i]) || input[i] == '.')) {
-                    num += input[i++];
-                }
+                while (i < input.length() && (isdigit(input[i]) || input[i] == '.')) num += input[i++];
                 tokens.push_back(Token(T_NUM, num, lineaActual));
                 log += "[Lexico] Numero: " + num + "\n";
                 continue;
             }
 
-            // Cadenas de Texto
             if (c == '"') {
                 string cadena = "\"";
                 i++;
-                while (i < input.length() && input[i] != '"') { cadena += input[i++]; }
-                if (i < input.length()) { cadena += input[i++]; }
+                while (i < input.length() && input[i] != '"') cadena += input[i++];
+                if (i < input.length()) cadena += input[i++];
                 tokens.push_back(Token(T_CADENA, cadena, lineaActual));
                 log += "[Lexico] Cadena: " + cadena + "\n";
                 continue;
             }
 
-            // Operadores Relacionales compuestos (==, !=, <=, >=)
             if ((c == '=' || c == '!' || c == '<' || c == '>') && i + 1 < input.length() && input[i+1] == '=') {
                 tokens.push_back(Token(T_OP_RELACIONAL, string(1, c) + "=", lineaActual));
                 log += "[Lexico] Op Relacional: " + string(1, c) + "=\n";
                 i += 2; continue;
             }
 
-            // Operador de Asignacion y Relacionales simples (<, >)
             if (c == '=') { tokens.push_back(Token(T_ASSIGN, "=", lineaActual)); log += "[Lexico] Asignacion: =\n"; i++; continue; }
             if (c == '<' || c == '>') { tokens.push_back(Token(T_OP_RELACIONAL, string(1, c), lineaActual)); log += "[Lexico] Op Relacional: " + string(1, c) + "\n"; i++; continue; }
             
-            // Delimitadores y Puntuacion
             if (c == ';') { tokens.push_back(Token(T_PUNTO_COMA, ";", lineaActual)); log += "[Lexico] Fin sentencia: ;\n"; i++; continue; }
             if (c == '.') { tokens.push_back(Token(T_PUNTO, ".", lineaActual)); log += "[Lexico] Punto: .\n"; i++; continue; }
             if (c == '{') { tokens.push_back(Token(T_LLAVE_ABRE, "{", lineaActual)); log += "[Lexico] Delimitador: {\n"; i++; continue; }
@@ -118,13 +99,11 @@ public:
             if (c == '[') { tokens.push_back(Token(T_CORCHETE_ABRE, "[", lineaActual)); log += "[Lexico] Delimitador: [\n"; i++; continue; }
             if (c == ']') { tokens.push_back(Token(T_CORCHETE_CIERRA, "]", lineaActual)); log += "[Lexico] Delimitador: ]\n"; i++; continue; }
 
-            // Operadores Aritmeticos
             if (c == '+' || c == '-' || c == '*' || c == '/') {
                 tokens.push_back(Token(T_OP, string(1, c), lineaActual));
                 log += "[Lexico] Operador: " + string(1, c) + "\n"; i++; continue;
             }
 
-            // Simbolo Desconocido
             log += "[Lexico] ERROR: Simbolo no reconocido -> '" + string(1, c) + "' en linea " + to_string(lineaActual) + "\n";
             tokens.push_back(Token(T_UNKNOWN, string(1, c), lineaActual));
             i++;
@@ -133,21 +112,14 @@ public:
         log += "\n";
     }
 
-    // ==========================================
-    // FASES 2 y 3: ANALISIS SINTACTICO Y SEMANTICO
-    // ==========================================
     int pos = 0;
     Token Actual() { return pos < tokens.size() ? tokens[pos] : tokens.back(); }
     void Avanzar() { if (pos < tokens.size() - 1) pos++; }
-
+    
     bool HacerMatch(TipoToken tipo, string lexema = "") {
-        if (Actual().tipo == tipo && (lexema == "" || Actual().lexema == lexema)) {
-            Avanzar();
-            return true;
-        }
-        return false;
+        if (Actual().tipo == tipo && (lexema == "" || Actual().lexema == lexema)) { Avanzar(); return true; } return false;
     }
-
+    
     void Esperar(TipoToken tipo, string lexema, string mensaje = "") {
         if (!HacerMatch(tipo, lexema)) {
             hayErroresSintacticos = true;
@@ -157,125 +129,72 @@ public:
     }
 
     void ParseClase() {
-        HacerMatch(T_RESERVADA, "public"); 
-        Esperar(T_RESERVADA, "class", "Toda estructura debe ser una clase");
-        Esperar(T_ID, "", "Falta el nombre de la clase");
-        Esperar(T_LLAVE_ABRE, "{", "Se esperaba '{'");
-        ParseMain();
-        Esperar(T_LLAVE_CIERRA, "}", "Se esperaba '}'");
+        HacerMatch(T_RESERVADA, "public"); Esperar(T_RESERVADA, "class", "");
+        Esperar(T_ID, "", ""); Esperar(T_LLAVE_ABRE, "{", "");
+        ParseMain(); Esperar(T_LLAVE_CIERRA, "}", "");
     }
 
     void ParseMain() {
-        Esperar(T_RESERVADA, "public", "");
-        Esperar(T_RESERVADA, "static", "");
-        Esperar(T_RESERVADA, "void", "");
-        Esperar(T_RESERVADA, "main", "");
-        Esperar(T_PAREN_ABRE, "(", "");
-        Esperar(T_TIPO_DATO, "String", "");
-        Esperar(T_CORCHETE_ABRE, "[", "");
-        Esperar(T_CORCHETE_CIERRA, "]", "");
-        Esperar(T_ID, "args", "");
-        Esperar(T_PAREN_CIERRA, ")", "");
+        Esperar(T_RESERVADA, "public", ""); Esperar(T_RESERVADA, "static", ""); Esperar(T_RESERVADA, "void", ""); Esperar(T_RESERVADA, "main", "");
+        Esperar(T_PAREN_ABRE, "(", ""); Esperar(T_TIPO_DATO, "String", ""); Esperar(T_CORCHETE_ABRE, "[", ""); Esperar(T_CORCHETE_CIERRA, "]", "");
+        Esperar(T_ID, "args", ""); Esperar(T_PAREN_CIERRA, ")", "");
         ParseBloque(); 
     }
 
     void ParseBloque() {
-        Esperar(T_LLAVE_ABRE, "{", "Se esperaba '{' al inicio del bloque");
-        while (Actual().tipo != T_EOF && Actual().tipo != T_LLAVE_CIERRA) {
-            ParseSentencia();
-        }
-        Esperar(T_LLAVE_CIERRA, "}", "Se esperaba '}' para cerrar el bloque");
+        Esperar(T_LLAVE_ABRE, "{", "");
+        while (Actual().tipo != T_EOF && Actual().tipo != T_LLAVE_CIERRA) ParseSentencia();
+        Esperar(T_LLAVE_CIERRA, "}", "");
     }
 
     void ParseSentencia() {
         if (Actual().tipo == T_TIPO_DATO) {
-            string tipoDeclarado = Actual().lexema;
-            Avanzar(); 
-            string nombreVar = Actual().lexema;
-            Esperar(T_ID, "", "Falta nombre de la variable");
-            
+            string tipoDeclarado = Actual().lexema; Avanzar(); 
+            string nombreVar = Actual().lexema; Esperar(T_ID, "", "");
             if (tablaSimbolos.count(nombreVar)) {
-                hayErroresSemanticos = true;
-                log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": La variable '" + nombreVar + "' ya fue declarada.\n";
+                hayErroresSemanticos = true; log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": La variable '" + nombreVar + "' ya fue declarada.\n";
             } else {
-                tablaSimbolos[nombreVar] = tipoDeclarado;
-                log += "[Semantico] Variable registrada: " + nombreVar + " -> " + tipoDeclarado + "\n";
+                tablaSimbolos[nombreVar] = tipoDeclarado; log += "[Semantico] Variable registrada: " + nombreVar + " -> " + tipoDeclarado + "\n";
             }
-
-            if (HacerMatch(T_ASSIGN, "=")) { ParseExpresion(); }
-            Esperar(T_PUNTO_COMA, ";", "Falta punto y coma");
+            if (HacerMatch(T_ASSIGN, "=")) ParseExpresion();
+            Esperar(T_PUNTO_COMA, ";", "");
         } 
         else if (Actual().tipo == T_ID) {
-            string nombreVar = Actual().lexema;
-            Avanzar(); 
-
+            string nombreVar = Actual().lexema; Avanzar(); 
             if (!tablaSimbolos.count(nombreVar)) {
-                hayErroresSemanticos = true;
-                log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": La variable '" + nombreVar + "' no ha sido declarada.\n";
+                hayErroresSemanticos = true; log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": La variable '" + nombreVar + "' no ha sido declarada.\n";
             }
-
-            Esperar(T_ASSIGN, "=", "Se esperaba '='");
-            ParseExpresion();
-            Esperar(T_PUNTO_COMA, ";", "Falta punto y coma");
+            Esperar(T_ASSIGN, "=", ""); ParseExpresion(); Esperar(T_PUNTO_COMA, ";", "");
         } 
         else if (Actual().lexema == "if") {
-            Avanzar();
-            Esperar(T_PAREN_ABRE, "(", "");
-            ParseCondicion();
-            Esperar(T_PAREN_CIERRA, ")", "");
-            ParseBloque();
-            if (Actual().lexema == "else") {
-                Avanzar();
-                ParseBloque();
-            }
+            Avanzar(); Esperar(T_PAREN_ABRE, "(", ""); ParseCondicion(); Esperar(T_PAREN_CIERRA, ")", ""); ParseBloque();
+            if (Actual().lexema == "else") { Avanzar(); ParseBloque(); }
         }
         else if (Actual().lexema == "while") {
-            Avanzar();
-            Esperar(T_PAREN_ABRE, "(", "");
-            ParseCondicion();
-            Esperar(T_PAREN_CIERRA, ")", "");
-            ParseBloque();
+            Avanzar(); Esperar(T_PAREN_ABRE, "(", ""); ParseCondicion(); Esperar(T_PAREN_CIERRA, ")", ""); ParseBloque();
         }
         else if (Actual().lexema == "System") { 
-            Avanzar();
-            Esperar(T_PUNTO, ".", "");
-            Esperar(T_ID, "out", "");
-            Esperar(T_PUNTO, ".", "");
-            Esperar(T_ID, "println", "O 'print'");
-            Esperar(T_PAREN_ABRE, "(", "");
-            ParseExpresion();
-            Esperar(T_PAREN_CIERRA, ")", "");
-            Esperar(T_PUNTO_COMA, ";", "");
+            Avanzar(); Esperar(T_PUNTO, ".", ""); Esperar(T_ID, "out", ""); Esperar(T_PUNTO, ".", ""); Esperar(T_ID, "println", "");
+            Esperar(T_PAREN_ABRE, "(", ""); ParseExpresion(); Esperar(T_PAREN_CIERRA, ")", ""); Esperar(T_PUNTO_COMA, ";", "");
         } else {
-            hayErroresSintacticos = true;
-            log += "[Sintactico] ERROR Linea " + to_string(Actual().linea) + ": Sentencia no reconocida ('" + Actual().lexema + "')\n";
-            Avanzar();
+            hayErroresSintacticos = true; log += "[Sintactico] ERROR Linea " + to_string(Actual().linea) + ": Sentencia no reconocida ('" + Actual().lexema + "')\n"; Avanzar();
         }
     }
 
     void ParseCondicion() {
         ParseExpresion();
-        if (Actual().tipo == T_OP_RELACIONAL) {
-            Avanzar();
-            ParseExpresion();
-        }
+        if (Actual().tipo == T_OP_RELACIONAL) { Avanzar(); ParseExpresion(); }
     }
 
     void ParseExpresion() {
         if (Actual().tipo == T_ID || Actual().tipo == T_NUM || Actual().tipo == T_CADENA) {
             if (Actual().tipo == T_ID && !tablaSimbolos.count(Actual().lexema)) {
-                hayErroresSemanticos = true;
-                log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": Uso de variable no declarada '" + Actual().lexema + "'.\n";
+                hayErroresSemanticos = true; log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": Uso de variable no declarada '" + Actual().lexema + "'.\n";
             }
-
             Avanzar();
-            if (Actual().tipo == T_OP) {
-                Avanzar();
-                ParseExpresion(); 
-            }
+            if (Actual().tipo == T_OP) { Avanzar(); ParseExpresion(); }
         } else {
-            hayErroresSintacticos = true;
-            log += "[Sintactico] ERROR Linea " + to_string(Actual().linea) + ": Expresion mal formada\n";
+            hayErroresSintacticos = true; log += "[Sintactico] ERROR Linea " + to_string(Actual().linea) + ": Expresion mal formada\n";
         }
     }
 
@@ -283,99 +202,145 @@ public:
         log += "--- FASE 2 y 3: ANALISIS SINTACTICO Y SEMANTICO ---\n";
         pos = 0;
         if (tokens.size() > 1) ParseClase();
-        
-        if (!hayErroresSintacticos && !hayErroresSemanticos) {
-            log += "[Compilador] OK: Sintaxis y Semantica validadas con exito.\n";
-        } else {
-            log += "\n[!] COMPILACION FALLIDA.\n";
-        }
+        if (!hayErroresSintacticos && !hayErroresSemanticos) log += "[Compilador] OK: Sintaxis y Semantica validadas con exito.\n";
+        else log += "\n[!] COMPILACION FALLIDA.\n";
     }
 
-    // ==========================================
-    // SIMULACION DE EJECUCION (INTERPRETE BASICO)
-    // ==========================================
-    string Execute() {
-        if (hayErroresSintacticos || hayErroresSemanticos) {
-            return "No se puede ejecutar debido a errores en la compilacion.\nRevise la consola de Analisis.";
+    double GetValue(Token t, map<string, double>& memoria) {
+        if (t.tipo == T_NUM) return stod(t.lexema);
+        if (t.tipo == T_ID && memoria.count(t.lexema)) return memoria[t.lexema];
+        return 0;
+    }
+
+    int FindClosingBrace(int startIndex) {
+        int contadorLlaves = 1;
+        for (int i = startIndex + 1; i < tokens.size(); i++) {
+            if (tokens[i].tipo == T_LLAVE_ABRE) contadorLlaves++;
+            if (tokens[i].tipo == T_LLAVE_CIERRA) contadorLlaves--;
+            if (contadorLlaves == 0) return i; 
         }
-        
+        return tokens.size();
+    }
+
+    string Execute() {
+        if (hayErroresSintacticos || hayErroresSemanticos) return "Errores de compilacion. No se puede ejecutar el programa.";
+
         string output = "";
         map<string, double> varNumeros;
         map<string, string> varCadenas;
+        map<int, int> loopBack; 
 
-        for (int i = 0; i < tokens.size(); i++) {
-            
-            // Lógica de Asignación y Operaciones Matemáticas
-            if (tokens[i].tipo == T_ID && i + 1 < tokens.size() && tokens[i+1].lexema == "=") {
-                string nombreVar = tokens[i].lexema;
-                i += 2; 
-                
-                double valorNum = 0;
-                bool esNumero = false;
+        int i = 0;
+        
+        while (i < tokens.size() && tokens[i].lexema != "main") i++;
+        while (i < tokens.size() && tokens[i].lexema != "{") i++;
+        if (i < tokens.size()) i++; 
 
-                if (tokens[i].tipo == T_NUM) {
-                    valorNum = stod(tokens[i].lexema);
-                    esNumero = true;
-                } else if (tokens[i].tipo == T_ID && varNumeros.count(tokens[i].lexema)) {
-                    valorNum = varNumeros[tokens[i].lexema];
-                    esNumero = true;
-                } else if (tokens[i].tipo == T_CADENA) {
-                    varCadenas[nombreVar] = tokens[i].lexema;
-                }
-
-                if (esNumero) {
-                    if (i + 2 < tokens.size() && tokens[i+1].tipo == T_OP) {
-                        double valor2 = 0;
-                        if (tokens[i+2].tipo == T_NUM) valor2 = stod(tokens[i+2].lexema);
-                        else if (tokens[i+2].tipo == T_ID && varNumeros.count(tokens[i+2].lexema)) valor2 = varNumeros[tokens[i+2].lexema];
-
-                        string op = tokens[i+1].lexema;
-                        if (op == "+") valorNum += valor2;
-                        else if (op == "-") valorNum -= valor2;
-                        else if (op == "*") valorNum *= valor2;
-                        else if (op == "/") valorNum /= valor2;
-                        i += 2; 
-                    }
-                    varNumeros[nombreVar] = valorNum;
-                }
+        while (i < tokens.size()) {
+            if (tokens[i].tipo == T_LLAVE_CIERRA && !loopBack.count(i)) {
+                i++; continue;
             }
 
-            // Lógica de Impresión en Consola
-            if (tokens[i].lexema == "System" && i + 6 < tokens.size() && tokens[i+2].lexema == "out" && tokens[i+4].lexema == "println") {
+            if (tokens[i].tipo == T_LLAVE_CIERRA && loopBack.count(i)) {
+                i = loopBack[i]; 
+                continue;
+            }
+
+            if (tokens[i].tipo == T_TIPO_DATO) i++; 
+            
+            if (tokens[i].tipo == T_ID && i + 1 < tokens.size() && tokens[i+1].lexema == "=") {
+                string varName = tokens[i].lexema;
+                i += 2; 
+
+                if (tokens[i].tipo == T_CADENA) {
+                    varCadenas[varName] = tokens[i].lexema;
+                    i += 2; 
+                } else {
+                    double val1 = GetValue(tokens[i], varNumeros); i++;
+                    if (tokens[i].tipo == T_OP) {
+                        string op = tokens[i].lexema; i++;
+                        double val2 = GetValue(tokens[i], varNumeros);
+                        if (op == "+") val1 += val2;
+                        else if (op == "-") val1 -= val2;
+                        else if (op == "*") val1 *= val2;
+                        else if (op == "/") val1 /= val2;
+                        i++;
+                    }
+                    varNumeros[varName] = val1;
+                    if (tokens[i].tipo == T_PUNTO_COMA) i++;
+                }
+                continue;
+            }
+
+            if (tokens[i].lexema == "System" && i + 6 < tokens.size() && tokens[i+4].lexema == "println") {
                 i += 6; 
                 string toPrint = "";
                 
                 if (tokens[i].tipo == T_CADENA) {
                     toPrint = tokens[i].lexema;
-                    if (toPrint.size() >= 2) toPrint = toPrint.substr(1, toPrint.size() - 2); 
-                } 
-                else if (tokens[i].tipo == T_ID) {
-                    string idToPrint = tokens[i].lexema;
-                    if (varNumeros.count(idToPrint)) {
-                        toPrint = to_string(varNumeros[idToPrint]);
+                    if (toPrint.size() >= 2) toPrint = toPrint.substr(1, toPrint.size() - 2);
+                } else if (tokens[i].tipo == T_ID) {
+                    if (varNumeros.count(tokens[i].lexema)) {
+                        toPrint = to_string(varNumeros[tokens[i].lexema]);
                         toPrint.erase(toPrint.find_last_not_of('0') + 1, string::npos); 
                         if (toPrint.back() == '.') toPrint.pop_back();
-                    } 
-                    else if (varCadenas.count(idToPrint)) {
-                        toPrint = varCadenas[idToPrint];
+                    } else if (varCadenas.count(tokens[i].lexema)) {
+                        toPrint = varCadenas[tokens[i].lexema];
                         if (toPrint.size() >= 2) toPrint = toPrint.substr(1, toPrint.size() - 2);
                     }
                 }
                 output += toPrint + "\n";
+                i += 3; 
+                continue;
             }
+
+            if (tokens[i].lexema == "if" || tokens[i].lexema == "while") {
+                bool isWhile = (tokens[i].lexema == "while");
+                int startTokenIndex = i; 
+                
+                i += 2; 
+                
+                double val1 = GetValue(tokens[i], varNumeros); i++;
+                string op = tokens[i].lexema; i++;
+                double val2 = GetValue(tokens[i], varNumeros); i++;
+                i += 2; 
+
+                bool condition = false;
+                if (op == "==") condition = (val1 == val2);
+                else if (op == "!=") condition = (val1 != val2);
+                else if (op == "<") condition = (val1 < val2);
+                else if (op == ">") condition = (val1 > val2);
+                else if (op == "<=") condition = (val1 <= val2);
+                else if (op == ">=") condition = (val1 >= val2);
+
+                int closingBraceIndex = FindClosingBrace(i - 1); 
+
+                if (condition) {
+                    if (isWhile) loopBack[closingBraceIndex] = startTokenIndex;
+                } else {
+                    i = closingBraceIndex + 1; 
+                    if (!isWhile && i < tokens.size() && tokens[i].lexema == "else") {
+                        i += 2; 
+                    }
+                }
+                continue;
+            }
+
+            if (tokens[i].lexema == "else") {
+                int closingBrace = FindClosingBrace(i + 1); 
+                i = closingBrace + 1; 
+                continue;
+            }
+
+            i++; 
         }
+
         return output;
     }
 };
 
-// ==========================================
-// PUNTO DE ENTRADA (CLI)
-// ==========================================
 int main(int argc, char* argv[]) {
-    if (argc < 2) {
-        cout << "Error: No se envio archivo a compilar.\n";
-        return 1;
-    }
+    if (argc < 2) return 1;
 
     bool modoEjecucion = false;
     if (argc >= 3 && string(argv[2]) == "--ejecutar") {
@@ -383,11 +348,6 @@ int main(int argc, char* argv[]) {
     }
 
     ifstream file(argv[1]);
-    if (!file.is_open()) {
-        cout << "Error: No se pudo abrir el archivo temp " << argv[1] << "\n";
-        return 1;
-    }
-
     stringstream buffer;
     buffer << file.rdbuf();
     string input = buffer.str();

@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("InterfazCompilador")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3c3ceafb8aee933300d3c8413a81f0a96482bc6e")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+87acf9ab5173ce6a8bdfc113b64a61703aedd14a")]
 [assembly: System.Reflection.AssemblyProductAttribute("InterfazCompilador")]
 [assembly: System.Reflection.AssemblyTitleAttribute("InterfazCompilador")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
