@@ -98,7 +98,6 @@ namespace InterfazCompilador
         BtnToggleConsola_Click(null, null);
     }
 
-    txtConsola.Text = "Enviando código al motor de C++...\n";
     string codigoEditor = txtCodigoEditor.Text;
 
     if (string.IsNullOrWhiteSpace(codigoEditor))
@@ -134,7 +133,6 @@ namespace InterfazCompilador
     catch (Exception ex)
     {
         txtConsola.Text += $"\n[Error de Comunicación]: No se pudo encontrar o ejecutar el motor C++.\nDetalle: {ex.Message}";
-        txtConsola.Text += "\n\nAsegúrate de compilar el C++ y poner 'AnalizadorCPP.exe' en la misma ruta que la interfaz WPF.";
     }
 
     txtConsola.Text += "\n>_ ";
