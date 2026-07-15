@@ -145,7 +145,6 @@ private void BtnEjecutar_Click(object sender, RoutedEventArgs e)
         BtnToggleConsola_Click(null, null);
     }
 
-    txtConsola.Text = "Corriendo programa Java...\n";
     string codigoEditor = txtCodigoEditor.Text;
 
     if (string.IsNullOrWhiteSpace(codigoEditor))

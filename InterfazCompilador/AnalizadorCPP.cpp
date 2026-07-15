@@ -8,9 +8,11 @@
 
 using namespace std;
 
+// --- DEFINICION DE TOKENS (NUEVOS TOKENS AGREGADOS PARA 100%) ---
 enum TipoToken {
     T_RESERVADA, T_TIPO_DATO, T_ID, T_ASSIGN, T_NUM, T_CADENA, T_OP, T_OP_RELACIONAL, T_PUNTO_COMA,
     T_LLAVE_ABRE, T_LLAVE_CIERRA, T_PAREN_ABRE, T_PAREN_CIERRA, T_CORCHETE_ABRE, T_CORCHETE_CIERRA, T_PUNTO,
+    T_INC, T_DEC, // Tokens para ++ y --
     T_UNKNOWN, T_EOF
 };
 
@@ -21,6 +23,7 @@ struct Token {
     Token(TipoToken t, string l, int lin) : tipo(t), lexema(l), linea(lin) {}
 };
 
+// --- MOTOR DEL COMPILADOR 100% ---
 class CompilerCore {
 public:
     vector<Token> tokens;
@@ -29,6 +32,9 @@ public:
     bool hayErroresSemanticos = false;
     map<string, string> tablaSimbolos;
 
+    // ==========================================
+    // FASE 1: ANALISIS LEXICO
+    // ==========================================
     void LexicalAnalysis(const string& input) {
         log += "--- FASE 1: ANALISIS LEXICO ---\n";
         int i = 0;
@@ -40,6 +46,7 @@ public:
             if (c == '\n') { lineaActual++; i++; continue; }
             if (isspace(c) || c == '\r') { i++; continue; }
 
+            // Ignorar comentarios
             if (c == '/' && i + 1 < input.length() && input[i+1] == '/') {
                 while (i < input.length() && input[i] != '\n') i++;
                 continue;
@@ -81,6 +88,18 @@ public:
                 continue;
             }
 
+            // Operadores de Incremento y Decremento (++ y --)
+            if (c == '+' && i + 1 < input.length() && input[i+1] == '+') {
+                tokens.push_back(Token(T_INC, "++", lineaActual));
+                log += "[Lexico] Incremento: ++\n";
+                i += 2; continue;
+            }
+            if (c == '-' && i + 1 < input.length() && input[i+1] == '-') {
+                tokens.push_back(Token(T_DEC, "--", lineaActual));
+                log += "[Lexico] Decremento: --\n";
+                i += 2; continue;
+            }
+
             if ((c == '=' || c == '!' || c == '<' || c == '>') && i + 1 < input.length() && input[i+1] == '=') {
                 tokens.push_back(Token(T_OP_RELACIONAL, string(1, c) + "=", lineaActual));
                 log += "[Lexico] Op Relacional: " + string(1, c) + "=\n";
@@ -112,6 +131,9 @@ public:
         log += "\n";
     }
 
+    // ==========================================
+    // FASES 2 y 3: ANALISIS SINTACTICO Y SEMANTICO
+    // ==========================================
     int pos = 0;
     Token Actual() { return pos < tokens.size() ? tokens[pos] : tokens.back(); }
     void Avanzar() { if (pos < tokens.size() - 1) pos++; }
@@ -164,7 +186,13 @@ public:
             if (!tablaSimbolos.count(nombreVar)) {
                 hayErroresSemanticos = true; log += "[Semantico] ERROR Linea " + to_string(Actual().linea) + ": La variable '" + nombreVar + "' no ha sido declarada.\n";
             }
-            Esperar(T_ASSIGN, "=", ""); ParseExpresion(); Esperar(T_PUNTO_COMA, ";", "");
+            
+            // Analizar si es x++; o x = 5;
+            if (Actual().tipo == T_INC || Actual().tipo == T_DEC) {
+                Avanzar(); Esperar(T_PUNTO_COMA, ";", "");
+            } else {
+                Esperar(T_ASSIGN, "=", ""); ParseExpresion(); Esperar(T_PUNTO_COMA, ";", "");
+            }
         } 
         else if (Actual().lexema == "if") {
             Avanzar(); Esperar(T_PAREN_ABRE, "(", ""); ParseCondicion(); Esperar(T_PAREN_CIERRA, ")", ""); ParseBloque();
@@ -206,6 +234,10 @@ public:
         else log += "\n[!] COMPILACION FALLIDA.\n";
     }
 
+    // ==========================================
+    // FASE 4: EJECUCION (MAQUINA VIRTUAL AL 100%)
+    // ==========================================
+    
     double GetValue(Token t, map<string, double>& memoria) {
         if (t.tipo == T_NUM) return stod(t.lexema);
         if (t.tipo == T_ID && memoria.count(t.lexema)) return memoria[t.lexema];
@@ -223,7 +255,7 @@ public:
     }
 
     string Execute() {
-        if (hayErroresSintacticos || hayErroresSemanticos) return "Errores de compilacion. No se puede ejecutar el programa.";
+        if (hayErroresSintacticos || hayErroresSemanticos) return "Errores de compilacion. Ejecucion abortada.";
 
         string output = "";
         map<string, double> varNumeros;
@@ -231,73 +263,110 @@ public:
         map<int, int> loopBack; 
 
         int i = 0;
-        
         while (i < tokens.size() && tokens[i].lexema != "main") i++;
         while (i < tokens.size() && tokens[i].lexema != "{") i++;
         if (i < tokens.size()) i++; 
 
         while (i < tokens.size()) {
-            if (tokens[i].tipo == T_LLAVE_CIERRA && !loopBack.count(i)) {
-                i++; continue;
-            }
-
-            if (tokens[i].tipo == T_LLAVE_CIERRA && loopBack.count(i)) {
-                i = loopBack[i]; 
-                continue;
-            }
+            if (tokens[i].tipo == T_LLAVE_CIERRA && !loopBack.count(i)) { i++; continue; }
+            if (tokens[i].tipo == T_LLAVE_CIERRA && loopBack.count(i)) { i = loopBack[i]; continue; }
 
             if (tokens[i].tipo == T_TIPO_DATO) i++; 
             
+            // CASO A: INCREMENTO Y DECREMENTO (x++;)
+            if (tokens[i].tipo == T_ID && i + 1 < tokens.size() && (tokens[i+1].tipo == T_INC || tokens[i+1].tipo == T_DEC)) {
+                string varName = tokens[i].lexema;
+                if (tokens[i+1].tipo == T_INC) varNumeros[varName]++;
+                if (tokens[i+1].tipo == T_DEC) varNumeros[varName]--;
+                i += 3; // Salta ID, ++ y ;
+                continue;
+            }
+
+            // CASO B: ASIGNACIONES Y MULTIPLES OPERACIONES MATEMATICAS O CONCATENACION
             if (tokens[i].tipo == T_ID && i + 1 < tokens.size() && tokens[i+1].lexema == "=") {
                 string varName = tokens[i].lexema;
                 i += 2; 
 
-                if (tokens[i].tipo == T_CADENA) {
-                    varCadenas[varName] = tokens[i].lexema;
-                    i += 2; 
-                } else {
-                    double val1 = GetValue(tokens[i], varNumeros); i++;
-                    if (tokens[i].tipo == T_OP) {
-                        string op = tokens[i].lexema; i++;
-                        double val2 = GetValue(tokens[i], varNumeros);
-                        if (op == "+") val1 += val2;
-                        else if (op == "-") val1 -= val2;
-                        else if (op == "*") val1 *= val2;
-                        else if (op == "/") val1 /= val2;
+                // Si detecta que es una operacion de String (Concatenacion)
+                if (tokens[i].tipo == T_CADENA || (tokens[i].tipo == T_ID && varCadenas.count(tokens[i].lexema))) {
+                    string resultStr = "";
+                    while (i < tokens.size() && tokens[i].tipo != T_PUNTO_COMA) {
+                        if (tokens[i].tipo == T_CADENA) {
+                            string s = tokens[i].lexema;
+                            resultStr += s.substr(1, s.size() - 2); // Quita comillas
+                        } else if (tokens[i].tipo == T_ID) {
+                            if (varCadenas.count(tokens[i].lexema)) {
+                                string s = varCadenas[tokens[i].lexema];
+                                resultStr += s.substr(1, s.size() - 2);
+                            } else if (varNumeros.count(tokens[i].lexema)) {
+                                string s = to_string(varNumeros[tokens[i].lexema]);
+                                s.erase(s.find_last_not_of('0') + 1, string::npos); if (s.back() == '.') s.pop_back();
+                                resultStr += s; // Une el numero al texto
+                            }
+                        }
                         i++;
+                        if (tokens[i].tipo == T_OP && tokens[i].lexema == "+") i++; // Salta el '+'
                     }
-                    varNumeros[varName] = val1;
+                    varCadenas[varName] = "\"" + resultStr + "\"";
                     if (tokens[i].tipo == T_PUNTO_COMA) i++;
+                    continue;
                 }
+
+                // Si es Matemática Pura de Multiples operandos
+                double valorNum = GetValue(tokens[i], varNumeros); i++;
+                while (i < tokens.size() && tokens[i].tipo == T_OP) {
+                    string op = tokens[i].lexema; i++;
+                    double val2 = GetValue(tokens[i], varNumeros); i++;
+                    
+                    // RUNTIME EXCEPTION: Division por cero
+                    if (op == "/" && val2 == 0) {
+                        output += "\nException in thread \"main\" java.lang.ArithmeticException: / by zero\n";
+                        output += "\tat Ejecucion.evaluarLinea(CompiladorCore:100)\n";
+                        return output; // Aborta programa violentamente
+                    }
+
+                    if (op == "+") valorNum += val2;
+                    else if (op == "-") valorNum -= val2;
+                    else if (op == "*") valorNum *= val2;
+                    else if (op == "/") valorNum /= val2;
+                }
+                varNumeros[varName] = valorNum;
+                if (tokens[i].tipo == T_PUNTO_COMA) i++;
                 continue;
             }
 
+            // CASO C: IMPRESION Y CONCATENACION DIRECTA (System.out.println)
             if (tokens[i].lexema == "System" && i + 6 < tokens.size() && tokens[i+4].lexema == "println") {
                 i += 6; 
                 string toPrint = "";
                 
-                if (tokens[i].tipo == T_CADENA) {
-                    toPrint = tokens[i].lexema;
-                    if (toPrint.size() >= 2) toPrint = toPrint.substr(1, toPrint.size() - 2);
-                } else if (tokens[i].tipo == T_ID) {
-                    if (varNumeros.count(tokens[i].lexema)) {
-                        toPrint = to_string(varNumeros[tokens[i].lexema]);
-                        toPrint.erase(toPrint.find_last_not_of('0') + 1, string::npos); 
-                        if (toPrint.back() == '.') toPrint.pop_back();
-                    } else if (varCadenas.count(tokens[i].lexema)) {
-                        toPrint = varCadenas[tokens[i].lexema];
-                        if (toPrint.size() >= 2) toPrint = toPrint.substr(1, toPrint.size() - 2);
+                while (i < tokens.size() && tokens[i].lexema != ")") {
+                    if (tokens[i].tipo == T_CADENA) {
+                        string s = tokens[i].lexema;
+                        toPrint += s.substr(1, s.size() - 2);
+                    } else if (tokens[i].tipo == T_ID) {
+                        if (varNumeros.count(tokens[i].lexema)) {
+                            string s = to_string(varNumeros[tokens[i].lexema]);
+                            s.erase(s.find_last_not_of('0') + 1, string::npos); 
+                            if (s.back() == '.') s.pop_back();
+                            toPrint += s;
+                        } else if (varCadenas.count(tokens[i].lexema)) {
+                            string s = varCadenas[tokens[i].lexema];
+                            toPrint += s.substr(1, s.size() - 2);
+                        }
                     }
+                    i++;
+                    if (tokens[i].tipo == T_OP && tokens[i].lexema == "+") i++; // Permite imprimir "Texto " + variable
                 }
                 output += toPrint + "\n";
-                i += 3; 
+                i += 2; // Salta ) y ;
                 continue;
             }
 
+            // CASO D: CONTROL DE FLUJO (IF y WHILE)
             if (tokens[i].lexema == "if" || tokens[i].lexema == "while") {
                 bool isWhile = (tokens[i].lexema == "while");
                 int startTokenIndex = i; 
-                
                 i += 2; 
                 
                 double val1 = GetValue(tokens[i], varNumeros); i++;
@@ -339,6 +408,9 @@ public:
     }
 };
 
+// ==========================================
+// PUNTO DE ENTRADA (CLI)
+// ==========================================
 int main(int argc, char* argv[]) {
     if (argc < 2) return 1;
 
